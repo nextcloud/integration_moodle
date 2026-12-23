@@ -1,34 +1,13 @@
 <?php
-/**
- * Nextcloud - moodle
- *
- * This file is licensed under the Affero General Public License version 3 or
- * later. See the COPYING file.
- *
- * @author Julien Veyssier
- * @copyright Julien Veyssier 2020
- */
 
 namespace OCA\Moodle\Service;
 
 use Exception;
+use OCP\Http\Client\IClientService;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
-use OCP\Http\Client\IClientService;
 
 class MoodleAPIService {
-	/**
-	 * @var string
-	 */
-	private $appName;
-	/**
-	 * @var LoggerInterface
-	 */
-	private $logger;
-	/**
-	 * @var IL10N
-	 */
-	private $l10n;
 	/**
 	 * @var \OCP\Http\Client\IClient
 	 */
@@ -37,13 +16,12 @@ class MoodleAPIService {
 	/**
 	 * Service to make requests to Moodle v1 API
 	 */
-	public function __construct (string $appName,
-								LoggerInterface $logger,
-								IL10N $l10n,
-								IClientService $clientService) {
-		$this->appName = $appName;
-		$this->logger = $logger;
-		$this->l10n = $l10n;
+	public function __construct(
+		private string $appName,
+		private LoggerInterface $logger,
+		private IL10N $l10n,
+		private IClientService $clientService,
+	) {
 		$this->client = $clientService->newClient();
 	}
 
@@ -67,7 +45,7 @@ class MoodleAPIService {
 		}
 
 		// sort recent items by date DESC
-		usort($recentItems, function($a, $b) {
+		usort($recentItems, function ($a, $b) {
 			$ta = $a['timeaccess'] ?? 0;
 			$tb = $b['timeaccess'] ?? 0;
 			return ($ta > $tb) ? -1 : 1;
@@ -97,7 +75,7 @@ class MoodleAPIService {
 			}
 		}
 		// sort upcoming events by date ASC
-		usort($upcomingEvents, function($a, $b) {
+		usort($upcomingEvents, function ($a, $b) {
 			$ta = $a['timestart'] ?? 0;
 			$tb = $b['timestart'] ?? 0;
 			return ($ta < $tb) ? -1 : 1;
@@ -110,7 +88,7 @@ class MoodleAPIService {
 
 		// filter by date
 		if (!is_null($recentSince)) {
-			$recents = array_filter($recents, function($elem) use ($recentSince) {
+			$recents = array_filter($recents, function ($elem) use ($recentSince) {
 				$ts = intval($elem['time']);
 				return $ts > $recentSince;
 			});
@@ -276,7 +254,9 @@ class MoodleAPIService {
 	 */
 	public function request(string $url, string $endPoint, bool $checkSsl = true, array $params = [], string $method = 'GET'): array {
 		try {
+			error_log($url);
 			$url = $url . '/' . $endPoint;
+			error_log($url);
 			$options = [
 				'headers' => [
 					'User-Agent' => 'Nextcloud Moodle integration',
@@ -308,11 +288,11 @@ class MoodleAPIService {
 
 			if ($method === 'GET') {
 				$response = $this->client->get($url, $options);
-			} else if ($method === 'POST') {
+			} elseif ($method === 'POST') {
 				$response = $this->client->post($url, $options);
-			} else if ($method === 'PUT') {
+			} elseif ($method === 'PUT') {
 				$response = $this->client->put($url, $options);
-			} else if ($method === 'DELETE') {
+			} elseif ($method === 'DELETE') {
 				$response = $this->client->delete($url, $options);
 			} else {
 				return ['error' => $this->l10n->t('Bad HTTP method')];
@@ -326,7 +306,7 @@ class MoodleAPIService {
 				return json_decode($body, true);
 			}
 		} catch (Exception $e) {
-			$this->logger->warning('Moodle API error : '.$e, array('app' => $this->appName));
+			$this->logger->warning('Moodle API error : ' . $e, ['app' => $this->appName]);
 			return ['error' => $e->getMessage()];
 		}
 	}

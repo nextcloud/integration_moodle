@@ -1,123 +1,147 @@
 <template>
 	<div id="moodle_prefs" class="section">
 		<h2>
-			<a class="icon icon-moodle" />
+			<MoodleIcon class="icon" />
 			{{ t('integration_moodle', 'Moodle integration') }}
 		</h2>
-		<p v-if="!connected" class="settings-hint">
-			{{ t('integration_moodle', 'Your password is not stored. It is just used once to get an access token which will be used to interact with your Moodle account.') }}
-		</p>
 		<div id="moodle-content">
-			<div class="moodle-grid-form">
-				<label for="moodle-url">
-					<a class="icon icon-link" />
-					{{ t('integration_moodle', 'Moodle instance address') }}
-				</label>
-				<input id="moodle-url"
+			<NcNoteCard type="info">
+				{{ t('integration_moodle', 'Your password is not stored. It is just used once to get an access token which will be used to interact with your Moodle account.') }}
+			</NcNoteCard>
+			<div id="moodle-connect-block">
+				<NcTextField
 					v-model="state.url"
-					type="text"
+					:label="t('integration_moodle', 'Moodle instance address')"
+					:placeholder="t('integration_moodle', 'Moodle instance address')"
 					:disabled="connected === true"
-					:placeholder="t('integration_moodle', 'Moodle instance URL')"
-					@input="onInput">
-				<label
-					v-show="connected !== true"
-					for="moodle-login">
-					<a class="icon icon-user" />
-					{{ t('integration_moodle', 'Moodle login') }}
-				</label>
-				<input
-					v-show="connected !== true"
-					id="moodle-login"
+					:show-trailing-button="!!state.url"
+					@trailing-button-click="state.url = ''; onInput()"
+					@update:model-value="onInput">
+					<template #icon>
+						<EarthIcon :size="20" />
+					</template>
+				</NcTextField>
+				<NcTextField v-if="!connected"
 					v-model="login"
-					type="text"
+					:label="t('integration_moodle', 'Moodle login')"
 					:placeholder="t('integration_moodle', 'Your user name')"
-					@keyup.enter="onValidate">
-				<label
-					v-show="connected !== true"
-					for="moodle-password">
-					<a class="icon icon-password" />
-					{{ t('integration_moodle', 'Moodle password') }}
-				</label>
-				<input
-					v-show="connected !== true"
-					id="moodle-password"
+					:disabled="connected === true"
+					:show-trailing-button="!!login"
+					@trailing-button-click="login = ''"
+					@update:model-value="onValidate">
+					<template #icon>
+						<AccountOutlineIcon :size="20" />
+					</template>
+					>
+				</NcTextField>
+				<NcTextField v-if="!connected"
 					v-model="password"
 					type="password"
+					:label="t('integration_moodle', 'Moodle password')"
 					:placeholder="t('integration_moodle', 'Your password')"
+					:disabled="connected === true"
+					:show-trailing-button="!!password"
+					@trailing-button-click="password = ''"
 					@keyup.enter="onValidate">
-			</div>
-			<button v-if="showConnect && !connected"
-				:class="{ loading: connecting }"
-				@click="onValidate">
-				<span class="icon icon-external" />
-				{{ t('integration_moodle', 'Connect to Moodle') }}
-			</button>
-			<div v-if="connected" class="moodle-grid-form">
-				<label class="moodle-connected">
-					<a class="icon icon-checkmark-color" />
-					{{ t('integration_moodle', 'Connected as {user}', { user: state.user_name }) }}
-				</label>
-				<button id="moodle-rm-cred" @click="onLogoutClick">
-					<span class="icon icon-close" />
-					{{ t('integration_moodle', 'Disconnect from Moodle') }}
-				</button>
-				<span />
+					<template #icon>
+						<KeyOutlineIcon :size="20" />
+					</template>
+				</NcTextField>
+				<br>
+				<NcButton v-if="!connected"
+					id="moodle-connect"
+					:disabled="loading === true || (!(login && password))"
+					@click="onValidate">
+					<template #icon>
+						<NcLoadingIcon v-if="loading" />
+						<OpenInNewIcon v-else :size="20" />
+					</template>
+					{{ t('integration_moodle', 'Connect to Moodle') }}
+				</NcButton>
+				<div v-else class="line">
+					<label class="moodle-connected">
+						<CheckIcon :size="20" class="icon" />
+						{{ t('integration_moodle', 'Connected as {user}', { user: state.user_name }) }}
+					</label>
+					<NcButton id="moodle-rm-cred" @click="onLogoutClick">
+						<template #icon>
+							<CloseIcon :size="20" />
+						</template>
+						{{ t('integration_moodle', 'Disconnect from Moodle') }}
+					</NcButton>
+				</div>
 			</div>
 			<br>
-			<input
-				id="check-ssl-moodle"
-				type="checkbox"
-				class="checkbox"
-				:checked="state.check_ssl"
-				@input="onCheckSslChange">
-			<label for="check-ssl-moodle">{{ t('integration_moodle', 'Check SSL certificate') }}</label>
-			<br>
-			<div v-if="connected && !state.search_disabled" id="moodle-search-block">
-				<input
-					id="search-moodle-courses"
-					type="checkbox"
-					class="checkbox"
-					:checked="state.search_courses_enabled"
-					@input="onSearchCoursesChange">
-				<label for="search-moodle-courses">{{ t('integration_moodle', 'Enable searching for courses') }}</label>
-				<br><br>
-				<input
-					id="search-moodle-modules"
-					type="checkbox"
-					class="checkbox"
-					:checked="state.search_modules_enabled"
-					@input="onSearchModulesChange">
-				<label for="search-moodle-modules">{{ t('integration_moodle', 'Enable searching for course modules') }}</label>
-				<br><br>
-				<input
-					id="search-moodle-upcoming"
-					type="checkbox"
-					class="checkbox"
-					:checked="state.search_upcoming_enabled"
-					@input="onSearchUpcomingChange">
-				<label for="search-moodle-upcoming">{{ t('integration_moodle', 'Enable searching for upcoming events') }}</label>
-				<br><br>
-				<p v-if="searchEnabled" class="settings-hint">
-					<span class="icon icon-details" />
-					{{ t('integration_moodle', 'Warning, everything you type in the search bar will be sent to your Moodle instance.') }}
-				</p>
-			</div>
+			<NcFormBox>
+				<NcFormBoxSwitch
+					v-model="state.check_ssl"
+					@update:model-value="onCheckSslChange">
+					{{ t('integration_moodle', 'Check SSL certificate') }}
+				</NcFormBoxSwitch>
+				<NcFormBoxSwitch v-if="connected && !state.search_disabled"
+					v-model="state.search_courses_enabled"
+					@update:model-value="onSearchCoursesChange">
+					{{ t('integration_moodle', 'Enable searching for courses') }}
+				</NcFormBoxSwitch>
+				<NcFormBoxSwitch v-if="connected && !state.search_disabled"
+					v-model="state.search_modules_enabled"
+					@update:model-value="onSearchModulesChange">
+					{{ t('integration_moodle', 'Enable searching for course modules') }}
+				</NcFormBoxSwitch>
+				<NcFormBoxSwitch v-if="connected && !state.search_disabled"
+					v-model="state.search_upcoming_enabled"
+					@update:model-value="onSearchUpcomingChange">
+					{{ t('integration_moodle', 'Enable searching for upcoming events') }}
+				</NcFormBoxSwitch>
+			</NcFormBox>
+			<NcNoteCard v-if="connected && searchEnabled"
+				type="info">
+				{{ t('integration_moodle', 'Warning, everything you type in the search bar will be sent to your Moodle instance.') }}
+			</NcNoteCard>
 		</div>
 	</div>
 </template>
 
 <script>
+import AccountOutlineIcon from 'vue-material-design-icons/AccountOutline.vue'
+import KeyOutlineIcon from 'vue-material-design-icons/KeyOutline.vue'
+import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
+import EarthIcon from 'vue-material-design-icons/Earth.vue'
+import CheckIcon from 'vue-material-design-icons/Check.vue'
+
+import MoodleIcon from './icons/MoodleIcon.vue'
+
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcFormBox from '@nextcloud/vue/components/NcFormBox'
+import NcFormBoxSwitch from '@nextcloud/vue/components/NcFormBoxSwitch'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import axios from '@nextcloud/axios'
-import { delay } from '../utils'
 import { showSuccess, showError } from '@nextcloud/dialogs'
-import '@nextcloud/dialogs/styles/toast.scss'
+import { delay } from '../utils.js'
 
 export default {
 	name: 'PersonalSettings',
 
 	components: {
+		MoodleIcon,
+		NcNoteCard,
+		NcFormBox,
+		NcFormBoxSwitch,
+		NcButton,
+		NcTextField,
+		NcLoadingIcon,
+		OpenInNewIcon,
+		CloseIcon,
+		EarthIcon,
+		CheckIcon,
+		KeyOutlineIcon,
+		AccountOutlineIcon,
 	},
 
 	props: [],
@@ -125,24 +149,25 @@ export default {
 	data() {
 		return {
 			state: loadState('integration_moodle', 'user-config'),
+			loading: false,
 			login: '',
 			password: '',
-			connecting: false,
 		}
 	},
 
 	computed: {
-		showConnect() {
-			return this.login && this.login !== ''
-				&& this.password && this.password !== ''
-		},
 		connected() {
-			return this.state.url && this.state.url !== ''
-				&& this.state.user_name && this.state.user_name !== ''
+			return !!this.state.token
+				&& !!this.state.url
+				&& !!this.state.user_name
 		},
 		searchEnabled() {
-			return this.state.search_courses_enabled || this.state.search_modules_enabled || this.state.search_upcoming_enabled
+			return (this.state.search_courses_enabled || this.state.search_modules_enabled || this.state.search_upcoming_enabled) && !this.state.search_disabled
 		},
+	},
+
+	mounted() {
+		console.error(this.state)
 	},
 
 	methods: {
@@ -150,20 +175,16 @@ export default {
 			this.state.user_name = ''
 			this.saveOptions({ user_name: '', token: '' })
 		},
-		onCheckSslChange(e) {
-			this.state.check_ssl = e.target.checked
+		onCheckSslChange() {
 			this.saveOptions({ check_ssl: this.state.check_ssl ? '1' : '0' })
 		},
-		onSearchCoursesChange(e) {
-			this.state.search_courses_enabled = e.target.checked
+		onSearchCoursesChange() {
 			this.saveOptions({ search_courses_enabled: this.state.search_courses_enabled ? '1' : '0' })
 		},
-		onSearchModulesChange(e) {
-			this.state.search_modules_enabled = e.target.checked
+		onSearchModulesChange() {
 			this.saveOptions({ search_modules_enabled: this.state.search_modules_enabled ? '1' : '0' })
 		},
-		onSearchUpcomingChange(e) {
-			this.state.search_upcoming_enabled = e.target.checked
+		onSearchUpcomingChange() {
 			this.saveOptions({ search_upcoming_enabled: this.state.search_upcoming_enabled ? '1' : '0' })
 		},
 		onInput() {
@@ -220,58 +241,39 @@ export default {
 					this.connecting = false
 				})
 		},
+
 	},
 }
 </script>
 
 <style scoped lang="scss">
-#moodle-search-block {
-	margin-top: 30px;
-}
+#moodle_prefs {
+	h2 {
+		display: flex;
+		justify-content: start;
+		gap: 8px;
+	}
+	#moodle-content {
+		margin-left: 40px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		max-width: 800px;
 
-.moodle-grid-form label {
-	line-height: 38px;
-}
+		#moodle-connect {
+			margin-top: 8px;
+		}
 
-.moodle-grid-form input {
-	width: 100%;
-}
+		.line {
+			display: flex;
+			align-items: center;
 
-.moodle-grid-form {
-	max-width: 600px;
-	display: grid;
-	grid-template: 1fr / 1fr 1fr;
-	button .icon {
-		margin-bottom: -1px;
+			> label {
+				width: 300px;
+				display: flex;
+				align-items: center;
+			}
+		}
 	}
 }
-
-#moodle_prefs .icon {
-	display: inline-block;
-	width: 32px;
-}
-
-#moodle_prefs .grid-form .icon {
-	margin-bottom: -3px;
-}
-
-.icon-moodle {
-	background-image: url(./../../img/app-dark.svg);
-	background-size: 23px 23px;
-	height: 23px;
-	margin-bottom: -4px;
-}
-
-body.theme--dark .icon-moodle {
-	background-image: url(./../../img/app.svg);
-}
-
-#moodle-content {
-	margin-left: 40px;
-}
-
-#moodle-search-block .icon {
-	width: 22px;
-}
-
 </style>

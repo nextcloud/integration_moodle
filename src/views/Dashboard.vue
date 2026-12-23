@@ -1,40 +1,56 @@
 <template>
-	<DashboardWidget :items="items"
+	<NcDashboardWidget :items="items"
 		:show-more-url="showMoreUrl"
 		:show-more-text="title"
-		:loading="state === 'loading'">
+		:loading="widgetState === 'loading'">
 		<template #empty-content>
-			<EmptyContent
+			<NcEmptyContent
 				v-if="emptyContentMessage"
-				:icon="emptyContentIcon">
-				<template #desc>
-					{{ emptyContentMessage }}
-					<div v-if="state === 'no-token' || state === 'error'" class="connect-button">
-						<a class="button" :href="settingsUrl">
-							{{ t('integration_moodle', 'Connect to Moodle') }}
+				:title="emptyContentMessage">
+				<template #icon>
+					<component :is="emptyContentIcon" />
+				</template>
+				<template #action>
+					<div v-if="widgetState === 'no-token' || widgetState === 'error'" class="connect-button">
+						<a
+							:href="settingsUrl">
+							<NcButton>
+								<template #icon>
+									<LoginVariantIcon />
+								</template>
+								{{ t('integration_moodle', 'Connect to Moodle') }}
+							</NcButton>
 						</a>
 					</div>
 				</template>
-			</EmptyContent>
+			</NcEmptyContent>
 		</template>
-	</DashboardWidget>
+	</NcDashboardWidget>
 </template>
 
 <script>
+import LoginVariantIcon from 'vue-material-design-icons/LoginVariant.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
+import CheckIcon from 'vue-material-design-icons/Check.vue'
+
+import MoodleIcon from '../components/icons/MoodleIcon.vue'
+
 import axios from '@nextcloud/axios'
-import { generateUrl } from '@nextcloud/router'
-import { DashboardWidget } from '@nextcloud/vue-dashboard'
+import { generateUrl, imagePath } from '@nextcloud/router'
 import { showError } from '@nextcloud/dialogs'
-import '@nextcloud/dialogs/styles/toast.scss'
 import moment from '@nextcloud/moment'
-import { getLocale } from '@nextcloud/l10n'
-import EmptyContent from '@nextcloud/vue/dist/Components/EmptyContent'
+import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcDashboardWidget from '@nextcloud/vue/components/NcDashboardWidget'
 
 export default {
 	name: 'Dashboard',
 
 	components: {
-		DashboardWidget, EmptyContent,
+		NcDashboardWidget,
+		NcEmptyContent,
+		NcButton,
+		LoginVariantIcon,
 	},
 
 	props: {
@@ -49,11 +65,9 @@ export default {
 			moodleUrl: null,
 			upcomingEvents: [],
 			recentItems: [],
-			locale: getLocale(),
 			loop: null,
-			state: 'loading',
-			settingsUrl: generateUrl('/settings/user/connected-accounts'),
-			themingColor: OCA.Theming ? OCA.Theming.color.replace('#', '') : '0082C9',
+			widgetState: 'loading',
+			settingsUrl: generateUrl('/settings/user/connected-accounts#moodle_prefs'),
 			windowVisibility: true,
 		}
 	},
@@ -79,37 +93,32 @@ export default {
 				}
 			})
 		},
-		lastRecentTimestamp() {
-			let maxTs = 0
-			this.recentItems.forEach((n) => {
-				if (n.time > maxTs) {
-					maxTs = n.time
-				}
-			})
-			return (maxTs === 0) ? null : maxTs
+		lastDate() {
+			const nbNotif = this.notifications.length
+			return (nbNotif > 0) ? this.notifications[0].create_at : null
 		},
-		lastRecentMoment() {
-			return moment.unix(this.lastRecentTimestamp)
+		lastMoment() {
+			return moment(this.lastDate)
 		},
 		emptyContentMessage() {
-			if (this.state === 'no-token') {
+			if (this.widgetState === 'no-token') {
 				return t('integration_moodle', 'No Moodle account connected')
-			} else if (this.state === 'error') {
+			} else if (this.widgetState === 'error') {
 				return t('integration_moodle', 'Error connecting to Moodle')
-			} else if (this.state === 'ok') {
+			} else if (this.widgetState === 'ok') {
 				return t('integration_moodle', 'No Moodle notifications!')
 			}
 			return ''
 		},
 		emptyContentIcon() {
-			if (this.state === 'no-token') {
-				return 'icon-moodle'
-			} else if (this.state === 'error') {
-				return 'icon-close'
-			} else if (this.state === 'ok') {
-				return 'icon-checkmark'
+			if (this.widgetState === 'no-token') {
+				return MoodleIcon
+			} else if (this.widgetState === 'error') {
+				return CloseIcon
+			} else if (this.widgetState === 'ok') {
+				return CheckIcon
 			}
-			return 'icon-checkmark'
+			return CheckIcon
 		},
 	},
 
@@ -123,7 +132,7 @@ export default {
 		},
 	},
 
-	beforeDestroy() {
+	beforeUnmount() {
 		document.removeEventListener('visibilitychange', this.changeWindowVisibility)
 	},
 
@@ -157,18 +166,18 @@ export default {
 		fetchNotifications() {
 			const req = {}
 			req.params = {
-				recentSince: this.lastRecentTimestamp,
+				recentSince: this.lastDate,
 			}
 			axios.get(generateUrl('/apps/integration_moodle/notifications'), req).then((response) => {
 				this.processNotifications(response.data)
-				this.state = 'ok'
+				this.widgetState = 'ok'
 			}).catch((error) => {
 				clearInterval(this.loop)
 				if (error.response && error.response.status === 400) {
-					this.state = 'no-token'
+					this.widgetState = 'no-token'
 				} else if (error.response && error.response.status === 401) {
 					showError(t('integration_moodle', 'Failed to get Moodle notifications'))
-					this.state = 'error'
+					this.widgetState = 'error'
 				} else {
 					// there was an error in notif processing
 					console.debug(error)
@@ -180,10 +189,10 @@ export default {
 			this.upcomingEvents = newNotifications.events
 
 			// recent items: get the new ones
-			if (this.lastRecentTimestamp) {
+			if (this.lastDate) {
 				// just add those which are more recent than our most recent one
 				let i = 0
-				while (i < newNotifications.recents.length && this.lastRecentTimestamp < newNotifications.recents[i].time) {
+				while (i < newNotifications.recents.length && this.lastDate < newNotifications.recents[i].time) {
 					i++
 				}
 				if (i > 0) {
@@ -232,7 +241,7 @@ export default {
 			return temp.content.firstChild.textContent
 		},
 		getUniqueKey(n) {
-			return n.type + n.id
+			return n.id + ':' + n.create_at
 		},
 		getAuthorAvatarUrl(n) {
 			if (['event'].includes(n.type)) {
@@ -248,21 +257,21 @@ export default {
 		},
 		getNotificationTypeImage(n) {
 			if (n.type === 'event') {
-				return generateUrl('/svg/integration_moodle/calendar?color=ffffff')
+				return imagePath('integration_moodle', 'calendar.svg')
 			} else if (['recent'].includes(n.type)) {
-				return generateUrl('/svg/integration_moodle/time?color=ffffff')
+				return imagePath('integration_moodle', 'time.svg')
 			}
 			return ''
 		},
 		getFormattedDate(n) {
-			return moment.unix(n.time).locale(this.locale).format('L')
+			return moment(n.create_at).format('LLL')
 		},
 	},
 }
 </script>
 
 <style scoped lang="scss">
-::v-deep .connect-button {
+:deep(.connect-button) {
 	margin-top: 10px;
 }
 </style>

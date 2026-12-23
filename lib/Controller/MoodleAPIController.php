@@ -1,39 +1,21 @@
 <?php
-/**
- * Nextcloud - moodle
- *
- * This file is licensed under the Affero General Public License version 3 or
- * later. See the COPYING file.
- *
- * @author Julien Veyssier <eneiluj@posteo.net>
- * @copyright Julien Veyssier 2020
- */
 
 namespace OCA\Moodle\Controller;
 
-use OCP\AppFramework\Http\DataDisplayResponse;
-use OCP\IConfig;
-use OCP\IRequest;
-use OCP\AppFramework\Http\DataResponse;
-use OCP\AppFramework\Controller;
-
-use OCA\Moodle\Service\MoodleAPIService;
 use OCA\Moodle\AppInfo\Application;
+use OCA\Moodle\Service\MoodleAPIService;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\FrontpageRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\DataDisplayResponse;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\Http\Response;
+use OCP\Config\IUserConfig;
+use OCP\IRequest;
 
 class MoodleAPIController extends Controller {
-
-	/**
-	 * @var IConfig
-	 */
-	private $config;
-	/**
-	 * @var MoodleAPIService
-	 */
-	private $moodleAPIService;
-	/**
-	 * @var string|null
-	 */
-	private $userId;
 	/**
 	 * @var string
 	 */
@@ -47,44 +29,49 @@ class MoodleAPIController extends Controller {
 	 */
 	private $checkSsl;
 
-	public function __construct(string $appName,
-								IRequest $request,
-								IConfig $config,
-								MoodleAPIService $moodleAPIService,
-								?string $userId) {
+	public function __construct(
+		string $appName,
+		IRequest $request,
+		private IUserConfig $userConfig,
+		private MoodleAPIService $moodleAPIService,
+		private ?string $userId,
+	) {
 		parent::__construct($appName, $request);
-		$this->config = $config;
-		$this->moodleAPIService = $moodleAPIService;
-		$this->userId = $userId;
-		$this->accessToken = $this->config->getUserValue($this->userId, Application::APP_ID, 'token');
-		$this->moodleUrl = $this->config->getUserValue($this->userId, Application::APP_ID, 'url');
-		$this->checkSsl = $this->config->getUserValue($this->userId, Application::APP_ID, 'check_ssl', '1') === '1';
+		$this->accessToken = $this->userConfig->getValueString($this->userId, Application::APP_ID, 'token');
+		$this->moodleUrl = $this->userConfig->getValueString($this->userId, Application::APP_ID, 'url');
+		$this->checkSsl = $this->userConfig->getValueString($this->userId, Application::APP_ID, 'check_ssl', '1') === '1';
 	}
 
 	/**
 	 * get notification list
-	 * @NoAdminRequired
 	 *
 	 * @return DataResponse
 	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/url')]
 	public function getMoodleUrl(): DataResponse {
-		return new DataResponse($this->moodleUrl);
+		return new DataResponse($this->userConfig->getValueString($this->userId, Application::APP_ID, 'url'));
 	}
 
 	/**
 	 * authenticate and get access token
-	 * @NoAdminRequired
 	 *
 	 * @param string $login
 	 * @param string $password
-	 * @return DataResponse
+	 * @return Response
 	 */
-	public function getToken(string $login, string $password): DataResponse {
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/get-token')]
+	public function getToken(string $login, string $password): Response {
+		if ($this->userId === null) {
+			return new Response(Http::STATUS_BAD_REQUEST);
+		}
+		$moodleUrl = $this->userConfig->getValueString($this->userId, Application::APP_ID, 'url');
 		$result = $this->moodleAPIService->getToken($this->moodleUrl, $login, $password, $this->checkSsl);
 		if (!isset($result['error'])) {
 			// we save the client ID and secret and give the client ID back to the UI
-			$this->config->setUserValue($this->userId, Application::APP_ID, 'token', $result['token']);
-			$this->config->setUserValue($this->userId, Application::APP_ID, 'privatetoken', $result['privatetoken'] ?? '');
+			$this->userConfig->setValueString($this->userId, Application::APP_ID, 'token', $result['token']);
+			$this->userConfig->setValueString($this->userId, Application::APP_ID, 'privatetoken', $result['privatetoken'] ?? '');
 			// get user info
 			$chosenName = $login;
 			$params = [
@@ -98,7 +85,7 @@ class MoodleAPIController extends Controller {
 			if (!isset($info['error']) && count($info) > 0) {
 				$fullName = $info[0]['fullname'];
 				$chosenName = $fullName ?: $login;
-				$this->config->setUserValue($this->userId, Application::APP_ID, 'user_name', $chosenName);
+				$this->userConfig->setValueString($this->userId, Application::APP_ID, 'user_name', $chosenName);
 			}
 			$data = [
 				'user_name' => $chosenName,
@@ -112,27 +99,29 @@ class MoodleAPIController extends Controller {
 
 	/**
 	 * get moodle user avatar
-	 * @NoAdminRequired
-	 * @NoCSRFRequired
 	 *
 	 * @param string $url
 	 * @return DataDisplayResponse
 	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/avatar')]
 	public function getMoodleAvatar(string $url): DataDisplayResponse {
 		$content = $this->moodleAPIService->getMoodleAvatar($url, $this->checkSsl);
 		//return new DataResponse($content);
 		$response = new DataDisplayResponse($content);
-		$response->cacheFor(60*60*24);
+		$response->cacheFor(60 * 60 * 24);
 		return $response;
 	}
 
 	/**
 	 * get notification list
-	 * @NoAdminRequired
 	 *
 	 * @param ?int $recentSince
 	 * @return DataResponse
 	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/notifications')]
 	public function getNotifications(?int $recentSince = null): DataResponse {
 		if ($this->accessToken === '') {
 			return new DataResponse(['error' => 'no-token'], 400);

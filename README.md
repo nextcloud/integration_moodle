@@ -1,7 +1,7 @@
 # Moodle Nextcloud application
 
 🎓 Moodle integration provides a dashboard widget displaying information about your recent courses and upcoming events.
-It also allows you to search for content in Moodle.
+It also allows you to search for content in Moodle and adds smart pickers.
 
 ## 🔧 Configuration
 

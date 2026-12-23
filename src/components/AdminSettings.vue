@@ -1,32 +1,40 @@
 <template>
 	<div id="moodle_prefs" class="section">
 		<h2>
-			<a class="icon icon-moodle" />
+			<MoodleIcon class="icon" />
 			{{ t('integration_moodle', 'Moodle integration') }}
 		</h2>
-		<div class="grid-form">
-			<input
-				id="disable-search"
-				type="checkbox"
-				class="checkbox"
-				:checked="state.search_disabled"
-				@input="onCheckSearchChange">
-			<label for="disable-search">{{ t('integration_moodle', 'Disable search for all users') }}</label>
+		<div id="moodle-content">
+			<NcFormBox>
+				<NcFormBoxSwitch
+					v-model="state.search_disabled"
+					@update:model-value="onCheckSearchChange">
+					{{ t('integration_moodle', 'Disable search for all users') }}
+				</NcFormBoxSwitch>
+			</NcFormBox>
 		</div>
 	</div>
 </template>
 
 <script>
+
+import MoodleIcon from './icons/MoodleIcon.vue'
+
+import NcFormBox from '@nextcloud/vue/components/NcFormBox'
+import NcFormBoxSwitch from '@nextcloud/vue/components/NcFormBoxSwitch'
+
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import axios from '@nextcloud/axios'
 import { showSuccess, showError } from '@nextcloud/dialogs'
-import '@nextcloud/dialogs/styles/toast.scss'
 
 export default {
 	name: 'AdminSettings',
 
 	components: {
+		MoodleIcon,
+		NcFormBox,
+		NcFormBoxSwitch,
 	},
 
 	props: [],
@@ -41,11 +49,11 @@ export default {
 	},
 
 	mounted() {
+		console.error(this.state)
 	},
 
 	methods: {
-		onCheckSearchChange(e) {
-			this.state.search_disabled = e.target.checked
+		onCheckSearchChange() {
 			this.saveOptions({ search_disabled: this.state.search_disabled ? '1' : '0' })
 		},
 		saveOptions(values) {
@@ -60,7 +68,7 @@ export default {
 				.catch((error) => {
 					showError(
 						t('integration_moodle', 'Failed to save Moodle admin options')
-						+ ': ' + (error.response?.request?.responseText ?? '')
+						+ ': ' + (error.response?.request?.responseText ?? ''),
 					)
 					console.debug(error)
 				})
@@ -72,39 +80,29 @@ export default {
 </script>
 
 <style scoped lang="scss">
-.grid-form label {
-	line-height: 38px;
-}
+#moodle_prefs {
+	h2 {
+		display: flex;
+		justify-content: start;
+		gap: 8px;
+	}
+	#moodle-content {
+		margin-left: 40px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		max-width: 800px;
 
-.grid-form input {
-	width: 100%;
-}
+		.line {
+			display: flex;
+			align-items: center;
 
-.grid-form {
-	max-width: 500px;
-	display: grid;
-	grid-template: 1fr / 1fr 1fr;
-	margin-left: 30px;
+			> label {
+				width: 300px;
+				display: flex;
+				align-items: center;
+			}
+		}
+	}
 }
-
-#moodle_prefs .icon {
-	display: inline-block;
-	width: 32px;
-}
-
-#moodle_prefs .grid-form .icon {
-	margin-bottom: -3px;
-}
-
-.icon-moodle {
-	background-image: url(./../../img/app-dark.svg);
-	background-size: 23px 23px;
-	height: 23px;
-	margin-bottom: -4px;
-}
-
-body.theme--dark .icon-moodle {
-	background-image: url(./../../img/app.svg);
-}
-
 </style>

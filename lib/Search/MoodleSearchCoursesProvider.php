@@ -22,56 +22,37 @@ declare(strict_types=1);
  * along with this program. If not, see <http://www.gnu.org/licenses/>
  *
  */
+
 namespace OCA\Moodle\Search;
 
-use OCA\Moodle\Service\MoodleAPIService;
 use OCA\Moodle\AppInfo\Application;
+use OCA\Moodle\Service\MoodleAPIService;
 use OCP\App\IAppManager;
+use OCP\Config\IUserConfig;
 use OCP\IL10N;
-use OCP\IConfig;
 use OCP\IURLGenerator;
 use OCP\IUser;
+use OCP\Search\IExternalProvider;
 use OCP\Search\IProvider;
 use OCP\Search\ISearchQuery;
 use OCP\Search\SearchResult;
 
-class MoodleSearchCoursesProvider implements IProvider {
-
-	/** @var IAppManager */
-	private $appManager;
-
-	/** @var IL10N */
-	private $l10n;
-
-	/** @var IURLGenerator */
-	private $urlGenerator;
-	/**
-	 * @var IConfig
-	 */
-	private $config;
-	/**
-	 * @var MoodleAPIService
-	 */
-	private $service;
+class MoodleSearchCoursesProvider implements IProvider, IExternalProvider {
 
 	/**
-	 * CospendSearchProvider constructor.
 	 *
 	 * @param IAppManager $appManager
 	 * @param IL10N $l10n
 	 * @param IURLGenerator $urlGenerator
 	 * @param MoodleAPIService $service
 	 */
-	public function __construct(IAppManager $appManager,
-								IL10N $l10n,
-								IConfig $config,
-								IURLGenerator $urlGenerator,
-								MoodleAPIService $service) {
-		$this->appManager = $appManager;
-		$this->l10n = $l10n;
-		$this->config = $config;
-		$this->urlGenerator = $urlGenerator;
-		$this->service = $service;
+	public function __construct(
+		private IAppManager $appManager,
+		private IL10N $l10n,
+		private IUserConfig $userConfig,
+		private IURLGenerator $urlGenerator,
+		private MoodleAPIService $service,
+	) {
 	}
 
 	/**
@@ -113,15 +94,15 @@ class MoodleSearchCoursesProvider implements IProvider {
 		$offset = $query->getCursor();
 		$offset = $offset ? intval($offset) : 0;
 
-		$theme = $this->config->getUserValue($user->getUID(), 'accessibility', 'theme');
-		$thumbnailUrl = ($theme === 'dark') ?
-			$this->urlGenerator->imagePath(Application::APP_ID, 'app.svg') :
-			$this->urlGenerator->imagePath(Application::APP_ID, 'app-dark.svg');
+		$theme = $this->userConfig->getValueString($user->getUID(), 'accessibility', 'theme');
+		$thumbnailUrl = ($theme === 'dark')
+			? $this->urlGenerator->imagePath(Application::APP_ID, 'app.svg')
+			: $this->urlGenerator->imagePath(Application::APP_ID, 'app-dark.svg');
 
-		$moodleUrl = $this->config->getUserValue($user->getUID(), Application::APP_ID, 'url');
-		$accessToken = $this->config->getUserValue($user->getUID(), Application::APP_ID, 'token');
-		$checkSsl = $this->config->getUserValue($user->getUID(), Application::APP_ID, 'check_ssl', '1') === '1';
-		$searchCoursesEnabled = $this->config->getUserValue($user->getUID(), Application::APP_ID, 'search_courses_enabled', '0') === '1';
+		$moodleUrl = $this->userConfig->getValueString($user->getUID(), Application::APP_ID, 'url');
+		$accessToken = $this->userConfig->getValueString($user->getUID(), Application::APP_ID, 'token');
+		$checkSsl = $this->userConfig->getValueString($user->getUID(), Application::APP_ID, 'check_ssl', '1') === '1';
+		$searchCoursesEnabled = $this->userConfig->getValueString($user->getUID(), Application::APP_ID, 'search_courses_enabled', '0') === '1';
 		if ($accessToken === '' || !$searchCoursesEnabled) {
 			return SearchResult::paginated($this->getName(), [], 0);
 		}
@@ -172,6 +153,10 @@ class MoodleSearchCoursesProvider implements IProvider {
 	 */
 	protected function getLinkToMoodle(array $entry, string $url): string {
 		return $url . '/course/view.php?id=' . $entry['id'];
+	}
+
+	public function isExternalProvider(): bool {
+		return true;
 	}
 
 }
